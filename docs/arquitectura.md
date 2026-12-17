@@ -50,3 +50,24 @@ El [tablero abierto](https://gestion-rural-production.up.railway.app/) carga tre
 En el establecimiento, `pnpm run build:pilot` empaqueta esos mismos archivos con Whisper Small y marca la conexión local en el HTML. El servidor exige una sesión para leer la bandeja real, administrar Telegram y registrar cambios en PostgreSQL. Los permisos no dependen de una variable de compilación.
 
 Para publicar en el servicio Website de Railway ya vinculado, ejecuto `pnpm build` y después `railway up dist --path-as-root --website --service gestion-rural`. El servidor de la PC, sus credenciales y la base de datos quedan fuera del despliegue. Esta publicación no abre conexiones periódicas con el bot ni consume saldo de OpenAI.
+
+## Desarrollo y pruebas locales
+
+Uso Node.js 24 y pnpm 11. Para abrirlo con los datos de ejemplo ejecutá estos comandos.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Abrí la dirección que imprime Vite. Los modelos del navegador están en el repositorio. La primera transcripción puede tardar según el equipo.
+
+```sh
+pnpm test
+pnpm build
+pnpm exec vite preview --host 127.0.0.1 --port 4217
+```
+
+Con la vista previa abierta, en otra terminal ejecutá `pnpm run test:journey`. Usa Edge en Windows y Chromium en los demás sistemas. En este último caso, instalá el navegador con `pnpm exec playwright install chromium`. El recorrido comprueba la aprobación parcial, la persistencia, el cambio de caja, el simulador y la carga de otro parte. También actualiza las [capturas](screens).
+
+Para probar la transcripción y la lectura de fotos, ejecutá `pnpm run test:media`. La prueba carga el audio y una imagen generada en el momento. Comprueba los eventos y las cantidades que llegan al formulario.

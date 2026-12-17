@@ -6,3 +6,11 @@ public/** -text
 *.woff2 binary
 *.wasm binary
 *.gz binary
+
+# Modelos y bibliotecas de terceros que se sirven desde el navegador.
+public/models/** linguist-vendored
+public/ocr/** linguist-vendored
+public/ort/** linguist-vendored
+
+# El esquema de PostgreSQL forma parte del código de la aplicación.
+private/schema.sql linguist-language=SQL linguist-detectable
