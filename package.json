@@ -1,0 +1,43 @@
+{
+  "name": "gestion-rural",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "build:pilot": "tsc --noEmit && node private/build.mjs",
+    "test:pilot": "tsc --noEmit && node private/build.mjs --test && node private/e2e.mjs",
+    "test:journey": "node journey.mjs",
+    "test:media": "node media.mjs",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^3.8.1",
+    "@langchain/core": "^1.5.5",
+    "@langchain/langgraph": "^1.8.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "express": "^5.3.0",
+    "idb-keyval": "^6.3.0",
+    "lucide-react": "^1.93.0",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "recharts": "^3.11.3",
+    "tailwindcss": "^4.3.5",
+    "tesseract.js": "^7.0.0",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.0"
+  },
+  "optionalDependencies": {
+    "@embedded-postgres/windows-x64": "17.12.0-beta.19"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "playwright": "1.62.1",
+    "prettier": "^3.10.3",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}

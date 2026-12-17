@@ -1,0 +1,8 @@
+* text=auto eol=lf
+public/** -text
+*.png binary
+*.onnx* binary
+*.wav binary
+*.woff2 binary
+*.wasm binary
+*.gz binary
