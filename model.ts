@@ -1,8 +1,4 @@
 import { z } from "zod";
-declare const __RURAL_PILOT__: boolean;
-// Vite folds this flag at build time. Node runs the private server directly.
-export const pilot =
-  typeof __RURAL_PILOT__ === "boolean" ? __RURAL_PILOT__ : true;
 export const cats = [
   "Vacas",
   "Vaquillonas",
@@ -117,6 +113,7 @@ export const seed = () => {
     );
   }
   return [
+    ...openingEntries(),
     ...a,
     row("Ingreso", 230000, "Pastoreo de terceros", {
       planned: true,
@@ -150,15 +147,27 @@ export const seed = () => {
     }),
   ];
 };
-export const opening = pilot
-  ? { Vacas: 0, Vaquillonas: 0, Terneros: 0, Terneras: 0, Toros: 0 }
-  : {
-      Vacas: 60,
-      Vaquillonas: 12,
-      Terneros: 8,
-      Terneras: 6,
-      Toros: 2,
-    };
+export const opening = {
+  Vacas: 0,
+  Vaquillonas: 0,
+  Terneros: 0,
+  Terneras: 0,
+  Toros: 0,
+};
+export function openingEntries() {
+  const d = period(-12) + "-01";
+  return [
+    ...cats.map((cat, i) =>
+      row(
+        "Stock inicial",
+        [60, 12, 8, 6, 2][i],
+        "Inventario al inicio del registro",
+        { d, cat },
+      ),
+    ),
+    row("Ingreso", 360000, "Saldo de apertura", { d }),
+  ];
+}
 export function stock(rows: Row[]) {
   const b = { ...opening };
   for (const r of rows.slice().sort((a, b) => a.d.localeCompare(b.d))) {
@@ -206,7 +215,7 @@ export const total = (a: Row[]) => a.reduce((n, r) => n + r.n, 0);
 export const net = (a: Row[]) =>
   total(a.filter((r) => r.t === "Ingreso")) -
   total(a.filter((r) => r.t === "Gasto"));
-export const initial = pilot ? 0 : 360000;
+export const initial = 0;
 export const fmt = (n: number) =>
   n.toLocaleString("es-AR", { maximumFractionDigits: 2 });
 export const money = (n: number) => "$ " + fmt(n);

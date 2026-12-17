@@ -41,14 +41,12 @@ En [flow.ts](../flow.ts) el grafo recibe las propuestas ya extraídas. Se pausa 
 
 La tasa de corrección cuenta los registros aprobados que cambiaron respecto de la propuesta inicial. No mide la calidad de la transcripción. Una venta y un cobro también se revisan por separado. Tener el precio de la operación no significa que la plata haya entrado en caja.
 
-## Separación de entornos
+## Una aplicación y dos formas de entrar
 
-| | Web pública | Piloto privado |
-|---|---|---|
-| Entrada | Ejemplos y cargas del visitante | Telegram vinculado y cargas directas |
-| Archivos | IndexedDB del navegador | PostgreSQL en la PC |
-| Estado | Zustand y almacenamiento del navegador | API Express y PostgreSQL |
-| Procesamiento | Local en el navegador | En segundo plano para Telegram, local para cargas directas |
-| Publicación | Solo la carpeta `dist` | `dist-private` servido en la interfaz local |
+Compilo la interfaz con `pnpm build`. [workspace.ts](../workspace.ts) selecciona dónde leer y guardar según el HTML que sirve el anfitrión. La autenticación y los permisos del establecimiento se controlan en el servidor. Cambiar una dirección o el HTML no da acceso a ningún dato.
 
-El sitio de Railway se compila con `pnpm build`. Solo se sube `dist`. En una instalación de Railway ya vinculada a un servicio Website uso `railway up dist --path-as-root --website --service gestion-rural`. El bot sigue en la PC aunque la web esté abierta al público.
+El [tablero abierto](https://gestion-rural-production.up.railway.app/) carga tres mensajes de ejemplo en el mismo componente de bandeja que usa el bot. Construyo las propuestas con el texto de cada parte y las reglas de extracción. El stock y el saldo iniciales son movimientos ficticios. Las decisiones se guardan en el navegador y los adjuntos propios en IndexedDB. Para repetir el recorrido usá **Restaurar datos**. En un equipo compartido, cada persona debería abrir su propia ventana privada.
+
+En el establecimiento, `pnpm run build:pilot` empaqueta esos mismos archivos con Whisper Small y marca la conexión local en el HTML. El servidor exige una sesión para leer la bandeja real, administrar Telegram y registrar cambios en PostgreSQL. Los permisos no dependen de una variable de compilación.
+
+Para publicar en el servicio Website de Railway ya vinculado, ejecuto `pnpm build` y después `railway up dist --path-as-root --website --service gestion-rural`. El servidor de la PC, sus credenciales y la base de datos quedan fuera del despliegue. Esta publicación no abre conexiones periódicas con el bot ni consume saldo de OpenAI.

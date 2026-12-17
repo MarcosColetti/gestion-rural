@@ -1,6 +1,6 @@
 # Piloto privado en Windows
 
-El piloto está pensado para una PC que recibe partes de un establecimiento. Probé el servidor en Windows x64 con Node.js 24, pnpm 11, FFmpeg en el PATH y Edge. La aplicación inicia PostgreSQL 17 localmente. Para recorrer el producto con datos de ejemplo alcanza con la [versión pública](https://gestion-rural-production.up.railway.app/#proyecto).
+El piloto está pensado para una PC que recibe partes de un establecimiento. Probé el servidor en Windows x64 con Node.js 24, pnpm 11, FFmpeg en el PATH y Edge. La aplicación inicia PostgreSQL 17 localmente. Para recorrer el producto podés abrir el [tablero con datos de ejemplo](https://gestion-rural-production.up.railway.app/).
 
 ## Primera ejecución
 

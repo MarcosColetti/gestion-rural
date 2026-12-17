@@ -7,16 +7,19 @@ import {
   Square,
   RefreshCw,
 } from "lucide-react";
-import { get, set, delMany } from "idb-keyval";
+import { delMany } from "idb-keyval";
 import { extract, type Report } from "./extract";
-import { api, getMedia, type Incoming } from "./Pilot";
-import { date, pilot } from "./model";
+import type { Incoming } from "./Pilot";
+import { connected, getMedia, storeMedia } from "./workspace";
+import { date } from "./model";
 export const erase = (reports: Report[]) =>
   delMany(reports.flatMap((r) => (r.media ? [r.media] : [])));
 export function Attachment({ media }: { media: string }) {
   const [file, F] = useState<Blob>();
   useEffect(() => {
-    (pilot ? getMedia(media) : get(media)).then(F).catch(() => {});
+    getMedia(media)
+      .then(F)
+      .catch(() => {});
   }, [media]);
   return file ? (
     <Preview file={file} />
@@ -129,7 +132,7 @@ export function Capture({
         const samples = await decode(f);
         if (!alive.current) return;
         S(
-          pilot
+          connected
             ? "Cargando Whisper Small en esta PC…"
             : "Cargando Whisper en tu dispositivo…",
         );
@@ -145,7 +148,10 @@ export function Capture({
             else resolve(data.text);
           };
           worker.onerror = (e) => reject(Error(e.message));
-          worker.postMessage(samples);
+          worker.postMessage({
+            samples,
+            model: connected ? "whisper-small" : "whisper",
+          });
         });
       } else {
         S("Reconociendo texto impreso…");
@@ -226,14 +232,10 @@ export function Capture({
       !confirm("Ya hay un parte con este texto. ¿Crear uno más?")
     )
       return;
-    let media = file ? "archivo-" + crypto.randomUUID() : undefined;
     S("Guardando borrador…");
     try {
-      if (incoming?.media) media = incoming.media;
-      else if (file && media) {
-        if (pilot) media = (await api("media", file)).id;
-        else await set(media, file);
-      }
+      const media =
+        incoming?.media ?? (file ? await storeMedia(file) : undefined);
       if (!alive.current) return;
       const type = ["Texto", "Audio", "Imagen"][mode];
       await save({
@@ -246,7 +248,7 @@ export function Capture({
         source: incoming
           ? ["Telegram", incoming.analysis?.source].filter(Boolean).join(" · ")
           : "Carga directa",
-        label: type + " · Parte " + (index + (pilot ? 1 : 24)),
+        label: type + " · Parte " + (index + 1),
         created: incoming?.sent_at || new Date().toISOString(),
         warnings,
         proposals: proposals.map((r, j) => ({
@@ -290,7 +292,7 @@ export function Capture({
         <>
           <p>
             {mode === 1
-              ? pilot
+              ? connected
                 ? "Grabá o adjuntá hasta 90 segundos. Whisper Small transcribe en esta PC."
                 : "Grabá o adjuntá hasta 90 segundos. La primera vez se descargan unos 65 MB para transcribir con Whisper."
               : "Subí una foto clara de texto impreso en español, con un evento por línea. Revisá las columnas y cantidades."}
@@ -326,7 +328,7 @@ export function Capture({
               />
             </label>
           </div>
-          {!pilot && mode === 1 && !file && !recording && !status && (
+          {!connected && mode === 1 && !file && !recording && !status && (
             <button
               className="link mt-4"
               onClick={async () => {
@@ -378,7 +380,7 @@ export function Capture({
                 onChange={(e) => D(e.target.value)}
               />
             </label>
-            {!mode && !pilot && (
+            {!mode && !incoming && !connected && (
               <button
                 className="link"
                 onClick={() =>
@@ -420,7 +422,7 @@ export function Capture({
             : "Texto o fecha modificados. Propuestas recalculadas con reglas locales. "
           : "Procesamiento local. "}
         Nada se suma al rodeo ni a caja hasta tu aprobación.{" "}
-        {pilot
+        {connected
           ? "Los datos se guardan en la base privada."
           : "Texto y archivos quedan en este navegador."}
       </p>

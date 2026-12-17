@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile, copyFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { build } from "vite";
+import { cp } from "node:fs/promises";
 
-// Keep the larger Spanish-capable model out of the public portfolio build.
+// El servidor usa los mismos archivos del frontend y agrega Whisper Small para trabajar sin conexión.
 const revision = "2d67713f236afa48a18992566e7647f6ca848e13";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const cache = join(root, "node_modules/.cache/whisper-small", revision);
@@ -47,10 +47,19 @@ if (!process.argv.includes("--prepare")) {
   const outDir = process.argv.includes("--test")
     ? "dist-private-test"
     : "dist-private";
-  await build({ root, mode: "pilot", build: { outDir } });
+  await cp(join(root, "dist"), join(root, outDir), {
+    recursive: true,
+    filter: (src) => src !== join(root, "dist", "index.html"),
+  });
   for (const file of Object.keys(files)) {
     const destination = join(root, outDir, "models/whisper-small", file);
     await mkdir(dirname(destination), { recursive: true });
     await copyFile(join(cache, file), destination);
   }
+  // Sólo cambia la declaración del espacio de trabajo. La API valida cada sesión.
+  const html = await readFile(join(root, "dist", "index.html"), "utf8");
+  await writeFile(
+    join(root, outDir, "index.html"),
+    html.replace("<html ", '<html data-workspace="server" '),
+  );
 }

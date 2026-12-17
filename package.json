@@ -5,8 +5,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "build:pilot": "tsc --noEmit && node private/build.mjs",
-    "test:pilot": "tsc --noEmit && node private/build.mjs --test && node private/e2e.mjs",
+    "build:pilot": "pnpm build && node private/build.mjs",
+    "test:pilot": "pnpm build && node private/build.mjs --test && node private/e2e.mjs",
     "test:journey": "node journey.mjs",
     "test:media": "node media.mjs",
     "test": "vitest run"

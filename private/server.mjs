@@ -299,16 +299,13 @@ export async function start({
     }
   });
   app.use("/api", (req, res) => res.sendStatus(404));
-  app.use(
-    express.static(
-      fileURLToPath(
-        new URL(
-          test ? "../dist-private-test/" : "../dist-private/",
-          import.meta.url,
-        ),
-      ),
+  const assets = fileURLToPath(
+    new URL(
+      test ? "../dist-private-test/" : "../dist-private/",
+      import.meta.url,
     ),
   );
+  app.use(express.static(assets));
   app.use((err, req, res, next) =>
     res
       .status(400)

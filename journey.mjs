@@ -7,7 +7,7 @@ const browser = await chromium.launch(
   process.platform === "win32" ? { channel: "msedge" } : {},
 );
 const errors = [];
-const captures = "docs/screens";
+const captures = process.argv[3] || "docs/screens";
 await mkdir(captures, { recursive: true });
 try {
   const p = await browser.newPage({ viewport: { width: 1440, height: 960 } });
@@ -29,19 +29,16 @@ try {
     });
   };
   await p.goto(root + "#proyecto");
-  await p.getByRole("heading", { name: "Revisá un parte de campo" }).waitFor();
+  await p.getByRole("heading", { name: "Resumen del campo" }).waitFor();
+  await p.getByText("Telegram · 3 en bandeja").waitFor();
   await shot("proyecto");
-  await click("Escuchar parte");
+  await click("Revisar partes");
+  await p.locator("audio").evaluate((a) => a.play());
   await p.waitForFunction(
     () => document.querySelector("audio")?.currentTime > 0,
   );
-  await click("Pausar audio");
-  await click("Planilla");
-  await p.getByRole("cell", { name: "28" }).waitFor();
-  await click("Texto");
-  await p.getByText(/Vendimos 4 terneros y cobramos/).waitFor();
-  await click("Audio");
-  await click("Revisar propuestas");
+  await p.locator("audio").evaluate((a) => a.pause());
+  await click("Revisar propuestas (3)");
   await p.locator(".review").waitFor();
   await shot("revision");
   await click("Aprobar 2 registros");
@@ -68,14 +65,35 @@ try {
   await click("Restaurar datos");
   await click("Restaurar ejemplos");
   assert.match(await p.locator(".metric").first().innerText(), /90/);
-  await click("Ver proyecto");
-  await p.locator(".case").waitFor();
+  await p
+    .locator(".inbox-item")
+    .nth(1)
+    .getByRole("button", { name: "Revisar parte" })
+    .click();
+  await p.locator("img.scan").waitFor();
+  await p
+    .getByText(/Sanidad 28/)
+    .last()
+    .waitFor();
+  await p.keyboard.press("Escape");
+  await p
+    .locator(".inbox-item")
+    .last()
+    .getByRole("button", { name: "Revisar parte" })
+    .click();
+  assert.match(await p.locator("textarea").inputValue(), /Vendimos 4 terneros/);
+  await p.keyboard.press("Escape");
+  p.once("dialog", (dialog) => dialog.accept());
+  await click("Archivar");
+  await p.reload();
+  await p.getByText("Telegram · 2 en bandeja").waitFor();
+  assert.equal(await p.getByText("Conectar bot").count(), 0);
   for (const width of [320, 390, 768, 1024]) {
     await p.setViewportSize({ width, height: 844 });
-    assert.equal(await p.evaluate(() => document.body.scrollWidth), width);
+    await p.waitForFunction((w) => document.body.scrollWidth === w, width);
     if (width === 390) await shot("movil");
   }
-  await click("Cargar mi propio parte");
+  await click("Nuevo parte");
   await p.locator("textarea").fill("Llovieron 9 mm en el potrero 1.");
   await click("Revisar propuestas (1)");
   await click("Aprobar 1 registro");

@@ -1,14 +1,14 @@
 import { env, pipeline } from "@huggingface/transformers";
-const pilot = import.meta.env.MODE === "pilot";
+
 env.allowRemoteModels = false;
 env.allowLocalModels = true;
 env.localModelPath = "/models/";
 // Load the quantized decoder from two static chunks on small-file CDNs.
-if (!pilot) {
+{
   env.useCustomCache = true;
   env.customCache = {
     async match(key: string) {
-      if (!key.endsWith("decoder_model_merged_quantized.onnx"))
+      if (!key.endsWith("/whisper/onnx/decoder_model_merged_quantized.onnx"))
         return undefined;
       const parts = await Promise.all(
         [".a", ".b"].map(async (suffix) => {
@@ -36,11 +36,11 @@ self.onmessage = async ({ data }) => {
   try {
     const transcribe = await pipeline(
       "automatic-speech-recognition",
-      pilot ? "whisper-small" : "whisper",
+      data.model,
       { device: "wasm", dtype: "q8" },
     );
     self.postMessage({ status: "Transcribiendo en español…" });
-    const output = await transcribe(data, {
+    const output = await transcribe(data.samples, {
       language: "spanish",
       task: "transcribe",
       chunk_length_s: 28,

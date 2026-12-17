@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Send, Link2, RefreshCw } from "lucide-react";
+import { api, connected } from "./workspace";
 import type { Row } from "./model";
 export function PrivateAccess() {
   const [code, setCode] = useState("");
@@ -85,27 +86,6 @@ export type Incoming = {
   body: string;
   sent_at: string;
 };
-export async function api(endpoint: string, body?: unknown, pass = "") {
-  const r = await fetch("/api/" + endpoint, {
-    method: body === undefined ? "GET" : "POST",
-    headers: {
-      ...(pass ? { "X-Pilot": pass } : {}),
-      ...(body instanceof Blob ? {} : { "Content-Type": "application/json" }),
-    },
-    body: body instanceof Blob ? body : JSON.stringify(body),
-  });
-  if (!r.ok)
-    throw Error(
-      (await r.json().catch(() => ({}))).error ||
-        "Abrí el piloto desde el acceso local de esta PC.",
-    );
-  return r.status === 204 ? null : r.json();
-}
-export async function getMedia(id: string) {
-  const r = await fetch("/api/media/" + encodeURIComponent(id));
-  if (!r.ok) throw Error("Archivo no disponible.");
-  return r.blob();
-}
 type Status = {
   engine?: string;
   receipts?: boolean;
@@ -114,21 +94,46 @@ type Status = {
   messages: Incoming[];
   senders: string[];
 };
-export function InboxPanel({ open }: { open: (m: Incoming) => void }) {
-  const [status, S] = useState<Status>(),
-    [error, E] = useState(""),
-    [url, U] = useState(""),
-    [show, H] = useState(false),
-    [token, T] = useState("");
-  const reload = () =>
-    api("inbox")
-      .then(S)
-      .catch((e) => E(e.message));
+export function useInbox(examples: Incoming[], reports: number) {
+  const [status, S] = useState<Status>();
+  const [error, E] = useState("");
+  const reload = async () => {
+    if (!connected) return;
+    try {
+      S(await api("inbox"));
+      E("");
+    } catch (e) {
+      E((e as Error).message);
+    }
+  };
   useEffect(() => {
+    if (!connected) return;
     void reload();
     const i = setInterval(reload, 8000);
     return () => clearInterval(i);
-  }, []);
+  }, [reports]);
+  return {
+    status: connected
+      ? status
+      : { messages: examples, senders: [], state: "Mensajes de ejemplo" },
+    error,
+    reload,
+  };
+}
+export function InboxPanel({
+  open,
+  inbox,
+  dismiss,
+}: {
+  open: (m: Incoming) => void;
+  inbox: ReturnType<typeof useInbox>;
+  dismiss: (id: string) => void;
+}) {
+  const { status, reload } = inbox;
+  const [error, E] = useState(""),
+    [url, U] = useState(""),
+    [show, H] = useState(false),
+    [token, T] = useState("");
   async function action(fn: () => Promise<unknown>) {
     try {
       E("");
@@ -139,35 +144,48 @@ export function InboxPanel({ open }: { open: (m: Incoming) => void }) {
     }
   }
   return (
-    <article>
+    <article id="bandeja">
       <div className="line">
-        <h2>Telegram · {status?.messages.length || 0} en bandeja</h2>
-        <button className="link" onClick={() => H(!show)}>
-          <Send />
-          {show
-            ? "Cerrar ajustes"
-            : status?.name
-              ? "Administrar bot"
-              : "Conectar bot"}
-        </button>
+        <h2 className="flex items-center gap-2">
+          <Send /> Telegram · {status?.messages.length || 0} en bandeja
+        </h2>
+        {connected ? (
+          <button className="link" onClick={() => H(!show)}>
+            {show
+              ? "Cerrar ajustes"
+              : status?.name
+                ? "Administrar bot"
+                : "Conectar bot"}
+          </button>
+        ) : (
+          <span className="pill">Mensajes de ejemplo</span>
+        )}
       </div>
-      <div className="line">
-        <p>
-          {status?.name ? "@" + status.name + " · " : ""}
-          {status?.state} ·{" "}
-          {status?.senders.length === 1
-            ? "1 chat vinculado"
-            : (status?.senders.length || 0) + " chats vinculados"}
-        </p>
-        <button
-          className="link"
-          aria-label="Actualizar bandeja"
-          onClick={reload}
-        >
-          <RefreshCw />
-        </button>
-      </div>
+      {connected && (
+        <div className="line">
+          <p>
+            {status?.name ? "@" + status.name + " · " : ""}
+            {status?.state} ·{" "}
+            {status?.senders.length === 1
+              ? "1 chat vinculado"
+              : (status?.senders.length || 0) + " chats vinculados"}
+          </p>
+          <button
+            className="link"
+            aria-label="Actualizar bandeja"
+            onClick={reload}
+          >
+            <RefreshCw />
+          </button>
+        </div>
+      )}
+      {inbox.error && <p className="warn">{inbox.error}</p>}
       {error && <p className="warn">{error}</p>}
+      {status?.messages.length === 0 && (
+        <p>
+          La bandeja está al día. Los partes que abriste quedan en Revisión.
+        </p>
+      )}
       {status?.engine && (
         <p>
           Procesamiento automático ·{" "}
@@ -177,7 +195,7 @@ export function InboxPanel({ open }: { open: (m: Incoming) => void }) {
             : "Sin respuesta automática"}
         </p>
       )}
-      {show && (
+      {connected && show && (
         <div className="draft">
           <p>
             {status?.name
@@ -273,7 +291,7 @@ export function InboxPanel({ open }: { open: (m: Incoming) => void }) {
             <div style={{ overflowWrap: "anywhere", minWidth: 0 }}>
               <div className="flex items-center flex-wrap gap-2">
                 <b>{m.kind}</b>{" "}
-                {m.analysis?.source && (
+                {connected && m.analysis?.source && (
                   <span className="text-xs">{m.analysis.source}</span>
                 )}
                 <span
@@ -321,7 +339,9 @@ export function InboxPanel({ open }: { open: (m: Incoming) => void }) {
                 className="link"
                 onClick={() => {
                   if (confirm("¿Archivar sin registrar?"))
-                    void action(() => api("dismiss", { id: m.id }));
+                    connected
+                      ? void action(() => api("dismiss", { id: m.id }))
+                      : dismiss(m.id);
                 }}
               >
                 Archivar

@@ -65,7 +65,7 @@ import {
   fmt,
   base,
   simulate,
-  samples as initialParts,
+  openingEntries,
   cash,
   livestock,
   net,
@@ -76,22 +76,19 @@ import {
   type Scenario,
 } from "./model";
 import "./style.css";
-import { pilot } from "./model";
-import { api, InboxPanel, PrivateAccess, type Incoming } from "./Pilot";
+import {
+  api,
+  connected,
+  workspaceKey,
+  inboxExamples,
+  legacyReports,
+} from "./workspace";
+import { InboxPanel, PrivateAccess, useInbox, type Incoming } from "./Pilot";
 import { Capture, Attachment, erase } from "./Capture";
-import { Project } from "./Project";
-import { extract, type Report } from "./extract";
-const samples: Report[] = pilot
-  ? []
-  : initialParts.map((a, i) => ({
-      ...a,
-      proposals: extract(a.text, date).proposals.map((r, j) => ({
-        ...r,
-        id: "parte-" + i + "-" + j,
-      })),
-    }));
+import type { Report } from "./extract";
 type Data = {
   reports: Report[];
+  archived?: string[];
   rows: Row[];
   drafts: Row[];
   rejected: string[];
@@ -100,8 +97,9 @@ type Data = {
 };
 const fresh = () => ({
   reports: [] as Report[],
-  rows: pilot ? [] : seed(),
-  drafts: samples.flatMap((s) => s.proposals),
+  rows: connected ? [] : seed(),
+  archived: [] as string[],
+  drafts: [] as Row[],
   rejected: [] as string[],
   saved: [] as Scenario[],
 });
@@ -126,14 +124,33 @@ function persistRemote(data: Data) {
     .finally(() => writes--);
   return queue;
 }
-if (pilot)
+if (connected)
   window.addEventListener("beforeunload", (e) => {
     if (writes && !failed) {
       e.preventDefault();
       e.returnValue = true;
     }
   });
-const useData = pilot
+// Conservá los movimientos y adjuntos de quien ya usó el tablero anterior.
+if (!connected && !localStorage.getItem(workspaceKey)) {
+  const previous = localStorage.getItem("rural-portfolio-v1");
+  if (previous) {
+    const { state } = JSON.parse(previous);
+    localStorage.setItem(
+      workspaceKey,
+      JSON.stringify({
+        version: 0,
+        state: {
+          ...state,
+          rows: [...openingEntries(), ...state.rows],
+          reports: [...legacyReports(), ...state.reports],
+        },
+      }),
+    );
+    localStorage.removeItem("rural-portfolio-v1");
+  }
+}
+const useData = connected
   ? create<Data>()((set, get) => ({
       ...fresh(),
       set: (p) => {
@@ -142,7 +159,9 @@ const useData = pilot
       },
     }))
   : create<Data>()(
-      persist((set) => ({ ...fresh(), set }), { name: "rural-portfolio-v1" }),
+      persist((set) => ({ ...fresh(), set }), {
+        name: workspaceKey,
+      }),
     );
 const labels = [
   "Resumen",
@@ -189,7 +208,7 @@ const hints = [
   "Marcá las tareas resueltas o agregá una nueva.",
   "Cobros, pagos y compromisos separados por moneda.",
   "Compará una campaña de cría con el arrendamiento de tierras.",
-  "Resultados de las decisiones guardadas en este navegador.",
+  "Resultados de las decisiones tomadas en la revisión.",
   "Todos los registros del campo, incluidos los movimientos previstos.",
 ];
 const months = "Ene Feb Mar Abr May Jun Jul Ago Sep Oct Nov Dic".split(" ");
@@ -206,14 +225,10 @@ const units = (r: Row) =>
         (r.t === "Lluvia" ? " mm" : r.t === "Pesaje" ? " kg" : " cab.");
 const isPending = (d: Data, r: Row) =>
   !d.rejected.includes(r.id) && !d.rows.some((a) => a.id === r.id);
-const allReports = (data: Data): Report[] => [...samples, ...data.reports];
 function App() {
-  const [project, showProject] = useState(
-    !pilot && location.hash === "#proyecto",
-  );
   const data = useData(),
     { rows, set } = data;
-  const samples = allReports(data);
+  const samples = data.reports;
   const [page, P] = useState(
       location.hash === "#simulador"
         ? 7
@@ -227,14 +242,37 @@ function App() {
     [toast, T] = useState(""),
     [sample, S] = useState(0);
   const [incoming, receive] = useState<Incoming>();
+  const inbox = useInbox(
+    inboxExamples.filter(
+      (m) =>
+        !data.archived?.includes(m.id) &&
+        !samples.some((s) => s.inbox === m.id),
+    ),
+    samples.length,
+  );
+  const messages = inbox.status?.messages ?? [];
+  const waiting = messages.filter((m) => m.kind !== "Aviso");
+  const next = waiting.find(
+    (m) => m.preparation !== "pending" && m.preparation !== "processing",
+  );
+  const toCheck = waiting.reduce(
+    (n, m) => n + (m.analysis?.proposals.length || 1),
+    0,
+  );
+  const panel = (
+    <InboxPanel
+      inbox={inbox}
+      open={start}
+      dismiss={(id) => set({ archived: [...(data.archived ?? []), id] })}
+    />
+  );
+
   function start(m?: Incoming) {
-    if (project) go(0);
     receive(m);
     M("Nuevo parte");
   }
   const pending = data.drafts.filter((r) => isPending(data, r));
   const go = (i: number) => {
-    showProject(false);
     P(i);
     window.history.replaceState(
       null,
@@ -247,14 +285,6 @@ function App() {
   };
   useEffect(() => {
     const onHash = () => {
-      if (!pilot && location.hash === "#proyecto") {
-        M("");
-        D(false);
-        showProject(true);
-        window.scrollTo(0, 0);
-        return;
-      }
-      showProject(false);
       if (location.hash === "#nuevo") start();
       else if (location.hash === "#simulador") go(7);
       else if (location.hash === "#revision") go(1);
@@ -295,7 +325,7 @@ function App() {
       >
         <Icon />
         {labels[j]}
-        {j === 1 && <b className="badge">{pending.length}</b>}
+        {j === 1 && <b className="badge">{pending.length + toCheck}</b>}
       </button>
     );
   };
@@ -323,11 +353,12 @@ function App() {
     ["Saldo de caja", money(balance(rows)), "", "Disponible en ARS", Wallet, 6],
     [
       "Por revisar",
-      pending.length,
+      pending.length + toCheck,
       "registros",
       "En " +
-        samples.filter((s) => s.proposals.some((a) => isPending(data, a)))
-          .length +
+        (waiting.length +
+          samples.filter((s) => s.proposals.some((a) => isPending(data, a)))
+            .length) +
         " partes de campo",
       Inbox,
       1,
@@ -345,17 +376,6 @@ function App() {
     "Ingreso",
     "Nacimiento",
   ];
-  if (!pilot && project)
-    return (
-      <Project
-        samples={samples}
-        rows={rows}
-        rejected={data.rejected}
-        go={go}
-        review={review}
-        start={() => start()}
-      />
-    );
   return (
     <>
       <div className={drawer ? "veil" : ""} onClick={() => D(false)} />
@@ -379,7 +399,7 @@ function App() {
           {nav(8)}
           {nav(9)}
         </nav>
-        {pilot && (
+        {connected && (
           <div className="foot">
             <button
               onClick={async () => {
@@ -398,16 +418,8 @@ function App() {
             </button>
           </div>
         )}
-        {!pilot && (
+        {!connected && (
           <div className="foot">
-            <button
-              onClick={() => {
-                location.hash = "proyecto";
-              }}
-            >
-              <BookOpen />
-              Ver proyecto
-            </button>
             <button onClick={() => M("Restaurar datos")}>
               <RotateCcw />
               Restaurar datos
@@ -425,54 +437,45 @@ function App() {
             <span className="wide">　/　 Operaciones y finanzas</span>
           </div>
           <div className="spacer" />
-          {pilot ? (
-            <span className="pill wide">Privado · PostgreSQL</span>
-          ) : (
-            <button
-              className="pill wide"
-              onClick={() => {
-                location.hash = "proyecto";
-              }}
-            >
-              En implementación · Datos ficticios <ChevronRight />
-            </button>
-          )}
+          <span className="pill wide">
+            {connected
+              ? "Establecimiento · PostgreSQL"
+              : "Invitado · Datos ficticios"}
+          </span>
           <button className="help" onClick={() => M("Guía del campo")}>
             <BookOpen />
             Guía rápida
           </button>
         </header>
-        {pilot && (page === 0 || page === 1) && (
-          <InboxPanel key={data.reports.length} open={start} />
-        )}
         {!page ? (
           <>
             <div className="hero">
-              <small>GESTIÓN RURAL　 /　 {short(date)}</small>
+              <small>
+                {connected ? "GESTIÓN RURAL" : "DATOS FICTICIOS"}　 /　{" "}
+                {short(date)}
+              </small>
               <h1>Resumen del campo</h1>
-              <p>
-                {pilot
-                  ? "Del parte diario a la planificación financiera."
-                  : "Revisá los partes y seguí su impacto en el rodeo y la caja."}
-              </p>
+              <p>Revisá los partes y seguí su impacto en el rodeo y la caja.</p>
               <div className="actions">
-                {!pilot && pending.length > 0 ? (
+                {pending.length || next ? (
                   <button
                     className="primary"
                     onClick={() =>
-                      review(
-                        samples.findIndex((s) =>
-                          s.proposals.some((r) => isPending(data, r)),
-                        ),
-                      )
+                      pending.length
+                        ? review(
+                            samples.findIndex((s) =>
+                              s.proposals.some((r) => isPending(data, r)),
+                            ),
+                          )
+                        : start(next)
                     }
                   >
                     <Inbox />
-                    Revisar partes
+                    {pending.length ? "Continuar revisión" : "Revisar partes"}
                   </button>
                 ) : null}
                 <button
-                  className={pilot || !pending.length ? "primary" : "secondary"}
+                  className={!pending.length && !next ? "primary" : "secondary"}
                   onClick={() => start()}
                 >
                   <AudioLines />
@@ -505,6 +508,7 @@ function App() {
                 </button>
               ))}
             </div>
+            {panel}
             <div className="cols">
               <CashGraph rows={rows} currency="ARS" open={() => go(6)} />
               <article>
@@ -514,9 +518,15 @@ function App() {
                     Ver todos <ArrowRight />
                   </button>
                 </div>
+                {!samples.length && (
+                  <p>
+                    Al revisar un mensaje o crear un parte, podés retomar el
+                    trabajo desde acá.
+                  </p>
+                )}
                 {samples
                   .map((s, i) => ({ s, i }))
-                  .sort((a, b) => (a.i >= 3 || b.i >= 3 ? b.i - a.i : 0))
+                  .reverse()
                   .slice(0, 3)
                   .map(({ s, i }) => {
                     const n = s.proposals.filter((a) =>
@@ -588,7 +598,12 @@ function App() {
               )}
             </div>
             {page === 1 ? (
-              <Review index={sample} change={S} notify={T} go={go} />
+              <>
+                {!!samples.length && (
+                  <Review index={sample} change={S} notify={T} go={go} />
+                )}
+                {panel}
+              </>
             ) : page === 7 ? (
               <Simulator notify={T} />
             ) : page === 8 ? (
@@ -599,16 +614,10 @@ function App() {
           </>
         )}
         <footer>
-          {pilot ? (
-            "Piloto privado · PostgreSQL local"
-          ) : (
-            <>
-              <a href="#proyecto" className="underline">
-                Proyecto en implementación
-              </a>{" "}
-              · Datos ficticios · Cambios guardados en este navegador
-            </>
-          )}
+          Gestión rural · En implementación ·{" "}
+          {connected
+            ? "PostgreSQL local"
+            : "Datos ficticios · Cambios guardados en este navegador"}
         </footer>
       </main>
       {modal && (
@@ -653,7 +662,13 @@ function App() {
                     className="entry"
                     key={v}
                     onClick={() =>
-                      i ? go(i === 1 ? 0 : 7) : pilot ? start() : review(0)
+                      i
+                        ? go(i === 1 ? 0 : 7)
+                        : next
+                          ? start(next)
+                          : samples.length
+                            ? review(0)
+                            : start()
                     }
                   >
                     <span className="stamp">{i + 1}</span>
@@ -870,7 +885,7 @@ function Review({
   go: (n: number) => void;
 }) {
   const data = useData();
-  const samples = allReports(data);
+  const samples = data.reports;
   return (
     <>
       <div className="tabs">
@@ -880,7 +895,7 @@ function Review({
             onClick={() => change(i)}
             className={index === i ? "on" : ""}
           >
-            {!pilot && i < 3 ? s.type : s.label}
+            {s.label}
             {s.proposals.length > 0 &&
               s.proposals.every((r) => !isPending(data, r)) &&
               (s.proposals.every((r) => data.rows.some((a) => a.id === r.id))
@@ -915,7 +930,7 @@ function Part({
 }) {
   const data = useData(),
     { rows, drafts, set } = data,
-    s = allReports(data)[index];
+    s = data.reports[index];
   const active = drafts.filter(
     (r) => s.proposals.some((a) => a.id === r.id) && isPending(data, r),
   );
@@ -991,29 +1006,15 @@ function Part({
           {s.created
             ? new Date(s.created).toLocaleString("es-AR")
             : short(s.proposals[0]?.d || date)}{" "}
-          · Parte {(pilot ? 1 : 24) + index}
+          · Parte {1 + index}
         </p>
         {s.media && <Attachment media={s.media} />}
-        {!pilot && !index && <audio controls src="./parte.wav" />}
-        {!pilot && index === 1 && (
-          <div className="sheet">
-            <b>Planilla de campo · Sanidad</b>
-            <hr />
-            {short(s.proposals[0]?.d || date)} · Potrero 1<br />
-            28 vacas　 /　 Producto B<br />
-            Dosis individual　 2 ml
-          </div>
-        )}
         <small>
-          {!pilot && !index
-            ? "Transcripción del audio sintético"
-            : !pilot && index === 1
-              ? "Lectura de ejemplo"
-              : s.type === "Audio"
-                ? "Transcripción"
-                : s.type === "Imagen"
-                  ? "Texto reconocido"
-                  : "Texto recibido"}
+          {s.type === "Audio"
+            ? "Transcripción"
+            : s.type === "Imagen"
+              ? "Texto reconocido"
+              : "Texto recibido"}
         </small>
         <blockquote>“{s.text}”</blockquote>
         {s.raw && s.raw !== s.text && (
@@ -1028,7 +1029,6 @@ function Part({
           </p>
         ))}
         <p className="tip">
-          {!pilot && index < 3 ? "Parte inicial con datos ficticios. " : ""}
           {s.ms ? "Procesado en " + fmt(s.ms / 1000) + " s. " : ""}Verificá
           cantidades, fecha y moneda antes de aprobar.
         </p>
@@ -1418,35 +1418,21 @@ function Records({
             ))}
           </article>
           <article>
-            {pilot ? (
-              <>
-                <h2>Inventario inicial</h2>
-                <p>
-                  Registrá el stock de cada categoría una sola vez. Las bajas y
-                  ventas se validan contra las existencias.
-                </p>
-                <button className="link" onClick={() => add("Stock inicial")}>
-                  Cargar stock inicial
-                </button>
-              </>
+            <h2>Inventario inicial</h2>
+            <p>
+              Registrá el stock de cada categoría una sola vez. Las bajas y
+              ventas se validan contra las existencias.
+            </p>
+            {cats.every((cat) =>
+              rows.some((r) => r.t === "Stock inicial" && r.cat === cat),
+            ) ? (
+              <p className="tip">
+                Stock inicial cargado en todas las categorías.
+              </p>
             ) : (
-              <>
-                <h2>Cría · campaña cerrada 2025</h2>
-                <p>60 vientres expuestos · datos históricos</p>
-                {[
-                  ["Preñez", 54],
-                  ["Parición", 51],
-                  ["Destete", 48],
-                ].map(([l, n]) => (
-                  <div key={l} className="line split">
-                    {l}
-                    <b>
-                      {n} / 60　·　{fmt((Number(n) / 60) * 100)}%
-                    </b>
-                  </div>
-                ))}
-                <p>48 crías × 165 kg = 7.920 kg destetados</p>
-              </>
+              <button className="link" onClick={() => add("Stock inicial")}>
+                Cargar stock inicial
+              </button>
             )}
             <button className="link" onClick={() => add("Pesaje")}>
               Registrar peso <Plus />
@@ -1869,7 +1855,7 @@ function Liquidity({ s }: { s: Scenario }) {
 function Metrics({ go }: { go: (i: number) => void }) {
   const d = useData(),
     final = d.rows.filter((r) => r.id.startsWith("parte-")),
-    original = allReports(d).flatMap((s) => s.proposals);
+    original = d.reports.flatMap((s) => s.proposals);
   const corrected = final.filter(
     (r) =>
       JSON.stringify(original.find((a) => a.id === r.id)) !== JSON.stringify(r),
@@ -1948,7 +1934,7 @@ function Metrics({ go }: { go: (i: number) => void }) {
 }
 const root = createRoot(document.getElementById("root")!);
 async function boot() {
-  if (pilot) {
+  if (connected) {
     const key = location.hash.startsWith("#acceso=")
       ? location.hash.slice(8)
       : "";

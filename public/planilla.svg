@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="340" viewBox="0 0 900 340">
+<rect width="900" height="340" fill="#faf7ec"/>
+<g font-family="Arial,sans-serif" fill="#243f34">
+<text x="54" y="67" font-size="29" font-weight="bold">Planilla sanitaria</text>
+<text x="846" y="67" font-size="21" text-anchor="end">Registro de campo</text>
+<rect x="54" y="101" width="792" height="54" fill="#dce8df"/>
+<path stroke="#92a49b" stroke-width="1.5" fill="none" d="M54 101H846V274H54Z M54 155H846 M54 215H846 M212 101V274 M362 101V274 M480 101V274 M674 101V274"/>
+<g font-size="22" font-weight="bold"><text x="72" y="136">Lote</text><text x="230" y="136">Categoría</text><text x="380" y="136">Cant.</text><text x="498" y="136">Producto</text><text x="692" y="136">Dosis / cab.</text></g>
+<g font-size="24" fill="#284c7b"><text x="72" y="194">Potrero 1</text><text x="230" y="194">Vacas</text><text x="380" y="194">28</text><text x="498" y="194">Producto B</text><text x="692" y="194">2 ml</text></g>
+</g></svg>
